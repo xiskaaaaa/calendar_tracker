@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Year Balance Tracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#f6f8fb; --card:#ffffff; --muted:#667085; --accent:#2563eb;
+      --green:#16a34a; --red:#dc2626;
+      --pos-bg: rgba(16,185,129,0.08);
+      --neg-bg: rgba(239,68,68,0.06);
+    }
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:#0f172a;padding:12px;}
+    header{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+    h1{margin:0;font-size:18px;}
+    .controls{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap;}
+    .card{background:var(--card);border-radius:10px;padding:12px;box-shadow:0 1px 2px rgba(15,23,42,0.04);}
+    button{background:var(--accent);color:white;border:none;padding:10px 12px;border-radius:10px;cursor:pointer;min-height:44px;}
+    select,input[type=number],input[type=text]{padding:10px;border-radius:10px;border:1px solid #e6eef8;background:transparent;font-size:16px;}
+    label.switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;}
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:12px;align-items:start;}
+    .sidebar{display:flex;flex-direction:column;gap:12px;height:calc(100vh - 140px);overflow:auto;padding-right:4px;}
+    .summary .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #eef4ff;}
+    .summary .tot{font-weight:600;}
+    .calendar-wrap{overflow:auto;padding:6px;position:relative;}
+    .months{display:grid;grid-template-columns:repeat(auto-fill, minmax(240px,1fr));gap:12px;}
+    .month {border-radius:8px;padding:8px;min-width:220px;background:linear-gradient(180deg,rgba(255,255,255,0.7),rgba(250,252,255,0.9));position:relative;overflow:hidden;}
+    .month h3{margin:0 0 6px 0;font-size:14px;text-align:left;padding-left:4px;}
+    .weekdays{display:grid;grid-template-columns:repeat(7,1fr);font-size:12px;color:var(--muted);margin-bottom:6px;}
+    /* calendar cells */
+    .days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;grid-auto-rows:88px;}
+    .day{height:100%;border-radius:8px;padding:10px;font-size:14px;background:transparent;border:1px solid transparent;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;transition:box-shadow .12s,outline .12s;}
+    .day.empty{background:transparent;cursor:default;border-radius:6px;}
+    /* Date numbers set to black */
+    .day .date{font-weight:700;margin-bottom:6px;display:block;flex:0 0 auto;font-size:15px;color:#000;}
+    .day .content{flex:1 1 auto;width:100%;display:flex;flex-direction:column;gap:6px;justify-content:flex-start;}
+    .day .small{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;}
+    .day .spent{color:var(--red)}
+    .day .earned{color:var(--green)}
+    .day.today{outline:2px solid #e6f0ff;}
+    .day.selected{box-shadow:0 6px 26px rgba(37,99,235,0.12);}
+    /* Coloring classes */
+    .day.positive { background: var(--pos-bg); }
+    .day.negative { background: var(--neg-bg); }
+    .legend{display:flex;gap:8px;align-items:center;font-size:13px}
+    .legend b{display:inline-block;width:10px;height:10px;border-radius:2px}
+    .legend .l-exp{background:var(--red)} .legend .l-inc{background:var(--green)} .legend .l-bal{background:var(--accent)}
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.45);padding:12px;z-index:60;}
+    .modal.open{display:flex}
+    .modal .box{width:560px;max-width:96%;background:var(--card);border-radius:12px;padding:16px;max-height:90vh;overflow:auto;}
+    .row-input{display:flex;gap:8px;margin-top:8px;}
+    .row-input input{flex:1}
+    .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+    .small-muted{font-size:13px;color:var(--muted)}
+    /* month-total updated to show lines */
+    .month-total{font-weight:700;margin-top:6px;display:flex;flex-direction:column;gap:4px;}
+    .month-total .mt-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+    .month-total .mt-row .label{opacity:0.9}
+    .month-total .mt-row .value{font-weight:600;color:#0b1220}
+    .summary-charts{height:160px}
+    .export-import{display:flex;gap:6px;flex-wrap:wrap;}
+    /* mobile nav */
+    .mobile-nav { display:none; position:absolute; left:8px; right:8px; top:8px; z-index:10; display:flex; justify-content:space-between; align-items:center; pointer-events: none; }
+    .mobile-nav .nav-inner { pointer-events: auto; width:100%; display:flex; justify-content:space-between; gap:8px; }
+    .mobile-nav button { background:rgba(0,0,0,0.06); color:#0f172a; border-radius:8px; padding:8px 12px; min-height:36px; border:none; }
+    .mobile-nav .month-indicator { background: rgba(255,255,255,0.9); padding:6px 10px; border-radius:9px; font-weight:600; box-shadow:0 2px 8px rgba(2,6,23,0.06); }
+    /* touch improvements */
+    .controls > * { min-height:44px; }
+    button[title], input, select { -webkit-tap-highlight-color: rgba(0,0,0,0.06); }
+    /* Mobile specific adjustments */
+    @media (max-width:880px){
+      body{padding:10px;}
+      .layout{grid-template-columns:1fr;};
+      .sidebar{height:auto;order:0}
+      main{order:1}
+      .months{grid-template-columns:repeat(1, minmax(220px,1fr));gap:10px;}
+      .days{grid-auto-rows:96px;gap:8px;}
+      .modal{align-items:flex-end;padding:0;}
+      .modal .box{width:100%;border-radius:14px 14px 0 0;padding:14px;max-height:85vh;}
+      .card{padding:10px;border-radius:12px}
+      .month h3{font-size:15px}
+      .day{padding:12px;font-size:15px;border-radius:10px}
+      .row-input{flex-direction:column}
+      .row-input input{font-size:18px;padding:12px}
+      .controls{gap:6px}
+      .controls .card{padding:8px}
+      .mobile-nav { display:block; }
+    }
+    @media (max-width:420px){
+      .days{grid-auto-rows:110px;}
+      .month {padding:10px}
+      .month h3{font-size:16px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Year Balance Tracker</h1>
+    <div class="controls card" style="display:flex;align-items:center;">
+      <label>
+        Year
+        <select id="yearSelect" aria-label="Select year"></select>
+      </label>
+
+      <label class="switch" title="Toggle coloring of calendar cells by net">
+        <input id="colorToggle" type="checkbox" />
+        <span>Color cells by net</span>
+      </label>
+
+      <button id="todayBtn" title="Jump to today">Today</button>
+      <button id="exportBtn" title="Export CSV">Export</button>
+      <label style="display:inline-flex;align-items:center;gap:6px;">
+        <input id="importFile" type="file" accept=".csv" style="display:none"/>
+        <button id="importBtn" title="Import CSV">Import</button>
+      </label>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Summary sidebar">
+      <div class="card summary">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div class="small-muted">Selected day</div>
+            <div id="selectedDayLabel" class="tot">None</div>
+          </div>
+          <div style="text-align:right">
+            <div class="small-muted">Balance at day</div>
+            <div id="selectedBalance" class="tot">—</div>
+          </div>
+        </div>
+        <div style="margin-top:8px" class="small-muted">Totals</div>
+        <div class="row">
+          <div>Year earned</div>
+          <div id="yearEarned">0</div>
+        </div>
+        <div class="row">
+          <div>Year spent</div>
+          <div id="yearSpent">0</div>
+        </div>
+        <div class="row">
+          <div class="tot">Year balance</div>
+          <div id="yearBalance" class="tot">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div class="small-muted">Monthly totals</div>
+            <div id="monthLabel" class="tot">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="small-muted">Net (selected month)</div>
+            <div id="monthNet" class="tot">—</div>
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          <canvas id="monthChart" class="summary-charts" aria-hidden="true"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div class="small-muted">Export / Import</div>
+        </div>
+        <div style="margin-top:8px" class="export-import">
+          <button id="exportCSV2">Export CSV</button>
+          <button id="clearYear">Clear year data</button>
+        </div>
+        <div style="margin-top:8px" class="small-muted">CSV format: date,earned,spent (YYYY-MM-DD)</div>
+      </div>
+
+      <div class="card legend">
+        <div style="display:flex;flex-direction:column">
+          <div class="small-muted">Legend</div>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <div><b class="l-exp"></b> Expense</div>
+            <div><b class="l-inc"></b> Income</div>
+            <div><b class="l-bal"></b> Cumulative balance</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="calendar-wrap card">
+        <div class="mobile-nav" id="mobileNav">
+          <div class="nav-inner">
+            <button id="prevMonthBtn" title="Previous month">◀</button>
+            <div class="month-indicator" id="mobileMonthIndicator">Jan</div>
+            <button id="nextMonthBtn" title="Next month">▶</button>
+          </div>
+        </div>
+        <div id="calendar" class="months" aria-label="Year calendar"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal" class="modal" aria-hidden="true">
+    <div class="box" role="dialog" aria-modal="true" aria-labelledby="modalDate">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <div id="modalDate" style="font-weight:700"></div>
+          <div id="modalCumulative" class="small-muted">Balance at day: —</div>
+        </div>
+        <div><button id="deleteBtn" style="background:#e11d48">Delete</button></div>
+      </div>
+
+      <div class="row-input">
+        <label style="flex:1">
+          Spent
+          <input id="inputSpent" type="text" inputmode="decimal" pattern="[0-9.,+\-*/() ]+" autocomplete="off" />
+        </label>
+        <label style="flex:1">
+          Earned
+          <input id="inputEarned" type="text" inputmode="decimal" pattern="[0-9.,+\-*/() ]+" autocomplete="off" />
+        </label>
+      </div>
+
+      <div style="margin-top:8px" class="small-muted">Net for day: <span id="modalNet">0</span></div>
+
+      <div class="actions">
+        <button id="closeModal">Close</button>
+        <button id="saveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    (function(){
+      const yearSelect = document.getElementById('yearSelect');
+      const calendarEl = document.getElementById('calendar');
+      const selectedDayLabel = document.getElementById('selectedDayLabel');
+      const selectedBalanceEl = document.getElementById('selectedBalance');
+      const monthLabelEl = document.getElementById('monthLabel');
+      const monthNetEl = document.getElementById('monthNet');
+      const yearEarnedEl = document.getElementById('yearEarned');
+      const yearSpentEl = document.getElementById('yearSpent');
+      const yearBalanceEl = document.getElementById('yearBalance');
+      const modal = document.getElementById('modal');
+      const modalDate = document.getElementById('modalDate');
+      const modalCumulative = document.getElementById('modalCumulative');
+      const inputSpent = document.getElementById('inputSpent');
+      const inputEarned = document.getElementById('inputEarned');
+      const modalNet = document.getElementById('modalNet');
+      const deleteBtn = document.getElementById('deleteBtn');
+      const exportBtn = document.getElementById('exportBtn');
+      const exportCSV2 = document.getElementById('exportCSV2');
+      const importBtn = document.getElementById('importBtn');
+      const importFile = document.getElementById('importFile');
+      const clearYearBtn = document.getElementById('clearYear');
+      const todayBtn = document.getElementById('todayBtn');
+      const saveBtn = document.getElementById('saveBtn');
+      const closeModalBtn = document.getElementById('closeModal');
+      const colorToggle = document.getElementById('colorToggle');
+
+      const mobileNav = document.getElementById('mobileNav');
+      const prevMonthBtn = document.getElementById('prevMonthBtn');
+      const nextMonthBtn = document.getElementById('nextMonthBtn');
+      const mobileMonthIndicator = document.getElementById('mobileMonthIndicator');
+
+      let currentYear = (new Date()).getFullYear();
+      let data = {};
+      let selectedDate = null;
+      let chart = null;
+
+      // mobile month index used in single-month mobile mode (0..11)
+      let mobileMonthIndex = (new Date()).getMonth();
+
+      function storageKey(yr){ return 'yearbalance:' + yr; }
+      function colorKey(){ return 'yb:colorCells'; }
+
+      function isMobileMode(){
+        return window.innerWidth <= 880;
+      }
+
+      function initYears(){
+        const start = currentYear - 3;
+        const end = currentYear + 3;
+        yearSelect.innerHTML = '';
+        for(let y=end; y>=start; y--){
+          const opt = document.createElement('option');
+          opt.value = y; opt.textContent = y;
+          if(y === currentYear) opt.selected = true;
+          yearSelect.appendChild(opt);
+        }
+      }
+
+      function loadYear(yr){
+        const raw = localStorage.getItem(storageKey(yr));
+        data = raw ? JSON.parse(raw) : {};
+      }
+      function saveYear(yr){
+        localStorage.setItem(storageKey(yr), JSON.stringify(data));
+      }
+      function clearYear(yr){
+        data = {};
+        saveYear(yr);
+        render();
+      }
+
+      function loadColorSetting(){
+        const raw = localStorage.getItem(colorKey());
+        if(raw === null) return true;
+        return raw === '1';
+      }
+      function saveColorSetting(val){
+        localStorage.setItem(colorKey(), val ? '1' : '0');
+      }
+
+      function formatDate(d){
+        const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+        return `${y}-${m}-${day}`;
+      }
+      function dateFromYMD(ymd){
+        const [y,m,d] = ymd.split('-').map(Number);
+        return new Date(y,m-1,d);
+      }
+      function getYearDays(yr){
+        const days=[];
+        const start = new Date(yr,0,1);
+        const end = new Date(yr+1,0,1);
+        for(let d=new Date(start); d<end; d.setDate(d.getDate()+1)){
+          days.push(new Date(d));
+        }
+        return days;
+      }
+
+      function evaluateExpression(expr){
+        if(expr === null || expr === undefined) return 0;
+        let s = String(expr).trim();
+        if(s === '') return 0;
+        s = s.replace(/\s+/g,'');
+        s = s.replace(/(?<=\d),(?=\d{3}\b)/g,'');
+        s = s.replace(/,/g,'.');
+        if(!/^[0-9\.\+\-\*\/\(\)\s]+$/.test(s)){
+          return NaN;
+        }
+        try{
+          const fn = new Function('return (' + s + ')');
+          const res = fn();
+          if(typeof res !== 'number' || !isFinite(res)) return NaN;
+          return Math.round(res * 100) / 100;
+        } catch(e){
+          return NaN;
+        }
+      }
+
+      function netForDate(ymd){
+        const e = data[ymd]?.earned || 0;
+        const s = data[ymd]?.spent || 0;
+        return (Number(e)||0) - (Number(s)||0);
+      }
+
+      function cumulativeBalances(){
+        const days = getYearDays(currentYear);
+        const results = {};
+        let cum = 0;
+        for(const d of days){
+          const ymd = formatDate(d);
+          cum += netForDate(ymd);
+          results[ymd] = {cumulative: cum, net: netForDate(ymd)};
+        }
+        return results;
+      }
+
+      function monthTotals(){
+        const days = getYearDays(currentYear);
+        const totals = Array.from({length:12}, ()=>({earned:0,spent:0,net:0}));
+        for(const d of days){
+          const m = d.getMonth();
+          const ymd = formatDate(d);
+          const rec = data[ymd];
+          if(rec){
+            totals[m].earned += Number(rec.earned)||0;
+            totals[m].spent += Number(rec.spent)||0;
+            totals[m].net += (Number(rec.earned)||0) - (Number(rec.spent)||0);
+          }
+        }
+        return totals;
+      }
+
+      function yearTotals(){
+        const totals = {earned:0,spent:0,net:0};
+        for(const k in data){
+          totals.earned += Number(data[k].earned)||0;
+          totals.spent += Number(data[k].spent)||0;
+        }
+        totals.net = totals.earned - totals.spent;
+        return totals;
+      }
+
+      function applyColoring(dayEl, rec){
+        dayEl.classList.remove('positive','negative');
+        const enabled = colorToggle.checked;
+        if(!enabled) return;
+        if(!rec) return;
+        const net = (Number(rec.earned)||0) - (Number(rec.spent)||0);
+        if(net > 0) dayEl.classList.add('positive');
+        else if(net < 0) dayEl.classList.add('negative');
+      }
+
+      // Render function supports both full-year grid and single-month mobile mode.
+      function render(){
+        calendarEl.innerHTML = '';
+        const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const cum = cumulativeBalances();
+
+        const mobile = isMobileMode();
+
+        if(mobile){
+          // show single month view (mobileMonthIndex) with nav controls
+          mobileNav.style.display = 'block';
+          mobileMonthIndicator.textContent = monthNames[mobileMonthIndex] + ' ' + currentYear;
+
+          const m = mobileMonthIndex;
+          const monthBox = createMonthBox(m, monthNames[m], cum);
+          calendarEl.appendChild(monthBox);
+
+          // add swipe handlers to monthBox
+          attachSwipeHandlers(monthBox);
+        } else {
+          mobileNav.style.display = 'none';
+          // full year grid
+          for(let m=0;m<12;m++){
+            const monthBox = createMonthBox(m, monthNames[m], cum);
+            calendarEl.appendChild(monthBox);
+          }
+        }
+
+        // Update side summaries
+        const ytot = yearTotals();
+        yearEarnedEl.textContent = formatMoney(ytot.earned);
+        yearSpentEl.textContent = formatMoney(ytot.spent);
+        yearBalanceEl.textContent = formatMoney(ytot.net);
+
+        if(selectedDate){
+          selectedDayLabel.textContent = selectedDate;
+          selectedBalanceEl.textContent = formatMoney(cum[selectedDate]?.cumulative ?? 0);
+          const monthIndex = dateFromYMD(selectedDate).getMonth();
+          monthLabelEl.textContent = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][monthIndex] + ' ' + currentYear;
+          const mt = monthTotals()[monthIndex];
+          monthNetEl.textContent = formatMoney(mt.net);
+        } else {
+          selectedDayLabel.textContent = 'None';
+          selectedBalanceEl.textContent = '—';
+          monthLabelEl.textContent = '—';
+          monthNetEl.textContent = '—';
+        }
+
+        renderChart();
+      }
+
+      // Create a month element (used for both full-year and single-month)
+      function createMonthBox(monthIndex, monthLabel, cum){
+        const monthBox = document.createElement('div');
+        monthBox.className = 'month card';
+        monthBox.dataset.month = monthIndex;
+
+        const monthHeading = document.createElement('h3');
+        monthHeading.textContent = monthLabel + ' ' + currentYear;
+        monthBox.appendChild(monthHeading);
+
+        const weekdays = document.createElement('div');
+        weekdays.className = 'weekdays';
+        ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(w => {
+          const el = document.createElement('div'); el.textContent = w; weekdays.appendChild(el);
+        });
+        monthBox.appendChild(weekdays);
+
+        const daysGrid = document.createElement('div');
+        daysGrid.className = 'days';
+
+        const first = new Date(currentYear,monthIndex,1);
+        const startIndex = (first.getDay() + 6) % 7;
+        for(let i=0;i<startIndex;i++){
+          const empty = document.createElement('div'); empty.className='day empty'; daysGrid.appendChild(empty);
+        }
+        const daysInMonth = new Date(currentYear,monthIndex+1,0).getDate();
+        for(let d=1; d<=daysInMonth; d++){
+          const dateObj = new Date(currentYear,monthIndex,d);
+          const ymd = formatDate(dateObj);
+          const dayEl = document.createElement('button');
+          dayEl.className='day card';
+          dayEl.dataset.date = ymd;
+          dayEl.setAttribute('aria-label', 'Day ' + ymd);
+          if(ymd === formatDate(new Date())) dayEl.classList.add('today');
+          if(selectedDate === ymd) dayEl.classList.add('selected');
+
+          const dateSpan = document.createElement('span'); dateSpan.className='date'; dateSpan.textContent = d;
+          dayEl.appendChild(dateSpan);
+
+          const contentDiv = document.createElement('div');
+          contentDiv.className = 'content';
+
+          const rec = data[ymd];
+          if(rec){
+            const eEl = document.createElement('div'); eEl.className='small earned';
+            const sEl = document.createElement('div'); sEl.className='small spent';
+
+            eEl.textContent = '+ ' + formatMoney(rec.earned || 0);
+            sEl.textContent = '- ' + formatMoney(rec.spent || 0);
+
+            if(rec.earnedExpr) eEl.title = 'Expr: ' + rec.earnedExpr + ' = ' + formatMoney(rec.earned);
+            else eEl.title = formatMoney(rec.earned || 0);
+            if(rec.spentExpr) sEl.title = 'Expr: ' + rec.spentExpr + ' = ' + formatMoney(rec.spent);
+            else sEl.title = formatMoney(rec.spent || 0);
+
+            contentDiv.appendChild(eEl);
+            contentDiv.appendChild(sEl);
+          } else {
+            const nothing = document.createElement('div'); nothing.className='small muted small-muted'; nothing.textContent='—';
+            contentDiv.appendChild(nothing);
+          }
+
+          dayEl.appendChild(contentDiv);
+
+          const cumVal = cum[ymd]?.cumulative ?? 0;
+          const cumDiv = document.createElement('div'); cumDiv.className='small small-muted'; cumDiv.style.position='absolute'; cumDiv.style.right='10px'; cumDiv.style.bottom='8px';
+          cumDiv.textContent = formatMoney(cumVal);
+          dayEl.appendChild(cumDiv);
+
+          applyColoring(dayEl, rec);
+
+          dayEl.addEventListener('click', ()=>openModal(ymd));
+          daysGrid.appendChild(dayEl);
+        }
+
+        monthBox.appendChild(daysGrid);
+
+        const totals = monthTotals();
+        const t = totals[monthIndex];
+        const tdiv = document.createElement('div');
+        tdiv.className = 'month-total small-muted';
+        // separate lines for Earned / Spent / Net
+        tdiv.innerHTML = `
+          <div class="mt-row"><span class="label">Earned</span><span class="value">${formatMoney(t.earned)}</span></div>
+          <div class="mt-row"><span class="label">Spent</span><span class="value">${formatMoney(t.spent)}</span></div>
+          <div class="mt-row"><span class="label">Net</span><span class="value">${formatMoney(t.net)}</span></div>
+        `;
+        monthBox.appendChild(tdiv);
+
+        return monthBox;
+      }
+
+      // Swipe handling for single-month mobile view
+      let touchStartX = 0;
+      let touchCurrentX = 0;
+      let isTouching = false;
+
+      function attachSwipeHandlers(monthBox){
+        // remove existing to avoid duplicates
+        monthBox.removeEventListener('touchstart', onTouchStart);
+        monthBox.removeEventListener('touchmove', onTouchMove);
+        monthBox.removeEventListener('touchend', onTouchEnd);
+        monthBox.addEventListener('touchstart', onTouchStart, {passive:true});
+        monthBox.addEventListener('touchmove', onTouchMove, {passive:true});
+        monthBox.addEventListener('touchend', onTouchEnd);
+      }
+
+      function onTouchStart(e){
+        if(!isMobileMode()) return;
+        if(e.touches && e.touches.length === 1){
+          isTouching = true;
+          touchStartX = e.touches[0].clientX;
+          touchCurrentX = touchStartX;
+        }
+      }
+      function onTouchMove(e){
+        if(!isTouching) return;
+        touchCurrentX = e.touches[0].clientX;
+      }
+      function onTouchEnd(){
+        if(!isTouching) return;
+        const dx = touchCurrentX - touchStartX;
+        const threshold = 40; // px
+        if(dx < -threshold){
+          // swipe left -> next month
+          goToNextMonth();
+        } else if(dx > threshold){
+          // swipe right -> prev month
+          goToPrevMonth();
+        }
+        isTouching = false;
+        touchStartX = touchCurrentX = 0;
+      }
+
+      function goToNextMonth(){
+        if(mobileMonthIndex < 11) mobileMonthIndex++;
+        else { mobileMonthIndex = 0; currentYear++; yearSelect.value = currentYear; loadYear(currentYear); }
+        render();
+        if(navigator.vibrate) navigator.vibrate(10);
+      }
+      function goToPrevMonth(){
+        if(mobileMonthIndex > 0) mobileMonthIndex--;
+        else { mobileMonthIndex = 11; currentYear--; yearSelect.value = currentYear; loadYear(currentYear); }
+        render();
+        if(navigator.vibrate) navigator.vibrate(10);
+      }
+
+      prevMonthBtn.addEventListener('click', ()=>goToPrevMonth());
+      nextMonthBtn.addEventListener('click', ()=>goToNextMonth());
+
+      function openModal(ymd){
+        selectedDate = ymd;
+        const rec = data[ymd] || {earned:0,spent:0, earnedExpr: '', spentExpr: ''};
+        inputSpent.value = rec.spentExpr !== undefined && rec.spentExpr !== null && rec.spentExpr !== '' ? String(rec.spentExpr) : String(rec.spent || 0);
+        inputEarned.value = rec.earnedExpr !== undefined && rec.earnedExpr !== null && rec.earnedExpr !== '' ? String(rec.earnedExpr) : String(rec.earned || 0);
+        modalDate.textContent = ymd;
+        const cum = cumulativeBalances();
+        modalCumulative.textContent = 'Balance at day: ' + formatMoney(cum[ymd]?.cumulative ?? 0);
+        const net = computeModalNet();
+        modalNet.textContent = isNaN(net) ? 'Invalid' : formatMoney(net);
+        deleteBtn.style.display = data[ymd] ? 'inline-block' : 'none';
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden','false');
+        updateSelectedHighlight();
+        setTimeout(()=> inputSpent.focus(), 160);
+      }
+
+      function closeModal(){
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden','true');
+      }
+
+      function updateSelectedHighlight(){
+        document.querySelectorAll('.day.selected').forEach(n=>n.classList.remove('selected'));
+        if(selectedDate){
+          const el = document.querySelector(`[data-date="${selectedDate}"]`);
+          if(el) el.classList.add('selected');
+        }
+      }
+
+      function formatMoney(n){
+        const num = Number(n)||0;
+        return num < 0 ? '-'+formatMoney(-num) : num.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+      }
+
+      function renderChart(){
+        const totals = monthTotals();
+        const labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const dataNet = totals.map(t=>t.net);
+        const ctx = document.getElementById('monthChart').getContext('2d');
+        if(chart) chart.destroy();
+        chart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Net per month',
+              backgroundColor: dataNet.map(v => v >= 0 ? 'rgba(16,185,129,0.8)' : 'rgba(239,68,68,0.8)'),
+              data: dataNet
+            }]
+          },
+          options: {
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } },
+            onClick: (evt, items) => {
+              if(items.length>0){
+                const idx = items[0].index;
+                // in mobile switch to that month
+                mobileMonthIndex = idx;
+                selectedDate = formatDate(new Date(currentYear, idx, 1));
+                render();
+              }
+            }
+          }
+        });
+      }
+
+      function computeModalNet(){
+        const sExpr = inputSpent.value;
+        const eExpr = inputEarned.value;
+        const sVal = evaluateExpression(sExpr);
+        const eVal = evaluateExpression(eExpr);
+        if(isNaN(sVal) || isNaN(eVal)) return NaN;
+        return eVal - sVal;
+      }
+
+      yearSelect.addEventListener('change', ()=>{
+        currentYear = Number(yearSelect.value);
+        loadYear(currentYear);
+        selectedDate = null;
+        render();
+      });
+
+      inputSpent.addEventListener('input', ()=> {
+        const net = computeModalNet();
+        modalNet.textContent = isNaN(net) ? 'Invalid' : formatMoney(net);
+      });
+      inputEarned.addEventListener('input', ()=> {
+        const net = computeModalNet();
+        modalNet.textContent = isNaN(net) ? 'Invalid' : formatMoney(net);
+      });
+
+      saveBtn.addEventListener('click', ()=>{
+        if(!selectedDate) return;
+        const sExpr = (inputSpent.value||'').trim();
+        const eExpr = (inputEarned.value||'').trim();
+        const sVal = evaluateExpression(sExpr);
+        const eVal = evaluateExpression(eExpr);
+        if(isNaN(sVal) || isNaN(eVal)){
+          alert('One of the expressions is invalid. Please fix before saving. Allowed characters: digits, ., +, -, *, /, parentheses.');
+          return;
+        }
+        if(sVal === 0 && eVal === 0 && (sExpr === '' || sExpr === '0') && (eExpr === '' || eExpr === '0')){
+          delete data[selectedDate];
+        } else {
+          data[selectedDate] = {
+            spent: Number(sVal.toFixed(2)),
+            earned: Number(eVal.toFixed(2)),
+            spentExpr: sExpr,
+            earnedExpr: eExpr
+          };
+        }
+        saveYear(currentYear);
+        render();
+        closeModal();
+      });
+
+      deleteBtn.addEventListener('click', ()=>{
+        if(!selectedDate) return;
+        delete data[selectedDate];
+        saveYear(currentYear);
+        render();
+        closeModal();
+      });
+
+      closeModalBtn.addEventListener('click', ()=>closeModal());
+
+      exportBtn.addEventListener('click', ()=>exportCSV());
+      exportCSV2.addEventListener('click', ()=>exportCSV());
+
+      importBtn.addEventListener('click', ()=>importFile.click());
+      importFile.addEventListener('change', (ev)=>{
+        const file = ev.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          importFromCSV(reader.result);
+          importFile.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      clearYearBtn.addEventListener('click', ()=>{
+        if(confirm('Clear all stored data for year ' + currentYear + '? This cannot be undone.')) clearYear(currentYear);
+      });
+
+      todayBtn.addEventListener('click', ()=>{
+        const today = formatDate(new Date());
+        if(dateFromYMD(today).getFullYear() !== currentYear){
+          currentYear = dateFromYMD(today).getFullYear();
+          yearSelect.value = currentYear;
+          loadYear(currentYear);
+        }
+        selectedDate = today;
+        // in mobile switch to today's month
+        mobileMonthIndex = dateFromYMD(today).getMonth();
+        render();
+        const el = document.querySelector(`[data-date="${today}"]`);
+        if(el) el.scrollIntoView({behavior:'smooth',block:'center'});
+      });
+
+      colorToggle.addEventListener('change', ()=>{
+        saveColorSetting(colorToggle.checked);
+        render();
+      });
+
+      function exportCSV(){
+        const ys = [];
+        for(const d of getYearDays(currentYear)){
+          const ymd = formatDate(d);
+          const r = data[ymd];
+          ys.push(`${ymd},${(r?.earned||0)},${(r?.spent||0)}`);
+        }
+        const header = 'date,earned,spent\n';
+        const csv = header + ys.join('\n');
+        const blob = new Blob([csv], {type:'text/csv'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `year-${currentYear}-balance.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function importFromCSV(text){
+        const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+        if(lines.length === 0) return;
+        let start = 0;
+        if(lines[0].toLowerCase().startsWith('date')) start = 1;
+        let count = 0;
+        for(let i=start;i<lines.length;i++){
+          const parts = lines[i].split(',');
+          if(parts.length < 3) continue;
+          const d = parts[0].trim();
+          if(!/\d{4}-\d{2}-\d{2}/.test(d)) continue;
+          const dt = dateFromYMD(d);
+          if(dt.getFullYear() !== currentYear) continue;
+          const earned = Number(parts[1]) || 0;
+          const spent = Number(parts[2]) || 0;
+          if(earned === 0 && spent === 0) { delete data[d]; } else {
+            data[d] = {earned: Number(earned.toFixed(2)), spent: Number(spent.toFixed(2)), earnedExpr: String(earned), spentExpr: String(spent)};
+          }
+          count++;
+        }
+        saveYear(currentYear);
+        alert('Imported ' + count + ' rows for ' + currentYear);
+        render();
+      }
+
+      // Re-render on resize to toggle single-month vs full-year view
+      let resizeTimer = null;
+      window.addEventListener('resize', ()=>{
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(()=> {
+          // when switching to mobile pick a sensible month (selected or today's)
+          if(isMobileMode()){
+            if(selectedDate) mobileMonthIndex = dateFromYMD(selectedDate).getMonth();
+          }
+          render();
+        }, 140);
+      });
+
+      // init
+      initYears();
+      loadYear(currentYear);
+      const colorEnabled = loadColorSetting();
+      colorToggle.checked = colorEnabled;
+      // set mobileMonthIndex initially to today's month
+      mobileMonthIndex = (new Date()).getMonth();
+      render();
+
+      // expose for debug
+      window._yb = {getData: ()=>data, save: ()=>saveYear(currentYear), evalExpr: evaluateExpression, goNext: goToNextMonth, goPrev: goToPrevMonth};
+
+    })();
+  </script>
+</body>
+</html>
